@@ -34,8 +34,14 @@ class AdminDashboard extends StatefulWidget {
 
 class _AdminDashboardState extends State<AdminDashboard> {
   final DatabaseReference _dbRef = FirebaseDatabase.instance.ref('pads');
+  final DatabaseReference _boxRef = FirebaseDatabase.instance.ref('box');
 
   // --- 주요 기능 함수들 ---
+
+  // 0. 보관함 잠금/개방 토글 함수
+  void _toggleLock(bool currentLockStatus) async {
+    await _boxRef.update({'is_locked': !currentLockStatus});
+  }
 
   // 1. 전체 제출 상태 리셋
   Future<void> _resetAllStatus() async {
@@ -263,99 +269,169 @@ class _AdminDashboardState extends State<AdminDashboard> {
           ),
         ],
       ),
-      body: StreamBuilder(
-        stream: _dbRef.onValue,
-        builder: (context, snapshot) {
-          if (!snapshot.hasData || snapshot.data!.snapshot.value == null) {
-            return const Center(
-              child: Text('명단이 비어있습니다.\n상단 버튼을 눌러 학생을 추가하세요.'),
-            );
-          }
-          Map pads = snapshot.data!.snapshot.value as Map;
-          List sortedKeys = pads.keys.toList()..sort();
-          int submittedCount = pads.values
-              .where((v) => v['is_submitted'] == true)
-              .length;
+      body: Column(
+        children: [
+          StreamBuilder<DatabaseEvent>(
+            stream: _boxRef.child('is_locked').onValue,
+            builder: (context, snapshot) {
+              bool isLocked = true; // 기본값은 잠금 상태
+              if (snapshot.hasData && snapshot.data!.snapshot.value != null) {
+                isLocked = snapshot.data!.snapshot.value as bool;
+              }
 
-          return Column(
-            children: [
-              // 현황판
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 20),
-                margin: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.blue.shade50,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.blue.shade200),
-                ),
-                child: Text(
-                  '수납 완료: $submittedCount / ${sortedKeys.length}',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.blue,
+              return InkWell(
+                onTap: () => _toggleLock(isLocked),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 16,
+                    horizontal: 20,
                   ),
-                ),
-              ),
-              // 가변 그리드
-              Expanded(
-                child: GridView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 5,
-                    crossAxisSpacing: 8,
-                    mainAxisSpacing: 8,
-                    childAspectRatio: 0.85,
+                  margin: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+                  decoration: BoxDecoration(
+                    color: isLocked ? Colors.red.shade50 : Colors.green.shade50,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: isLocked
+                          ? Colors.red.shade200
+                          : Colors.green.shade200,
+                      width: 1.5,
+                    ),
                   ),
-                  itemCount: sortedKeys.length,
-                  itemBuilder: (context, index) {
-                    String padId = sortedKeys[index];
-                    var data = pads[padId];
-                    bool isSub = data['is_submitted'] ?? false;
-                    String name = data['name'] ?? 'Unknown';
-
-                    return GestureDetector(
-                      onTap: () => _showEditNameDialog(padId, name),
-                      onLongPress: () => _showDeleteDialog(padId),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: isSub
-                              ? Colors.green.shade100
-                              : Colors.red.shade100,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: isSub ? Colors.green : Colors.red,
-                          ),
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            FittedBox(
-                              child: Text(
-                                name,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                            Text(padId, style: const TextStyle(fontSize: 10)),
-                            Icon(
-                              isSub ? Icons.check_circle : Icons.cancel,
-                              color: isSub ? Colors.green : Colors.red,
-                              size: 18,
-                            ),
-                          ],
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        isLocked ? Icons.lock_rounded : Icons.lock_open_rounded,
+                        color: isLocked ? Colors.red : Colors.green,
+                        size: 26,
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        isLocked
+                            ? '보관함 상태: 잠김 (열려면 클릭) 🔒'
+                            : '보관함 상태: 개방 (닫으려면 클릭) 🔓',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: isLocked
+                              ? Colors.red.shade700
+                              : Colors.green.shade700,
                         ),
                       ),
-                    );
-                  },
+                    ],
+                  ),
                 ),
-              ),
-            ],
-          );
-        },
+              );
+            },
+          ),
+
+          // 기존 실시간 학생 명단 파트 (Expanded 내부)
+          Expanded(
+            child: StreamBuilder(
+              stream: _dbRef.onValue,
+              builder: (context, snapshot) {
+                if (!snapshot.hasData ||
+                    snapshot.data!.snapshot.value == null) {
+                  return const Center(
+                    child: Text('명단이 비어있습니다.\n상단 버튼을 눌러 학생을 추가하세요.'),
+                  );
+                }
+                Map pads = snapshot.data!.snapshot.value as Map;
+                List sortedKeys = pads.keys.toList()..sort();
+                int submittedCount = pads.values
+                    .where((v) => v['is_submitted'] == true)
+                    .length;
+
+                return Column(
+                  children: [
+                    // 현황판
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(vertical: 18),
+                      margin: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.blue.shade50,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.blue.shade200),
+                      ),
+                      child: Text(
+                        '수납 완료: $submittedCount / ${sortedKeys.length}',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.blue,
+                        ),
+                      ),
+                    ),
+                    // 가변 그리드
+                    Expanded(
+                      child: GridView.builder(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 5,
+                              crossAxisSpacing: 8,
+                              mainAxisSpacing: 8,
+                              childAspectRatio: 0.85,
+                            ),
+                        itemCount: sortedKeys.length,
+                        itemBuilder: (context, index) {
+                          String padId = sortedKeys[index];
+                          var data = pads[padId];
+                          bool isSub = data['is_submitted'] ?? false;
+                          String name = data['name'] ?? 'Unknown';
+
+                          return GestureDetector(
+                            onTap: () => _showEditNameDialog(padId, name),
+                            onLongPress: () => _showDeleteDialog(padId),
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: isSub
+                                    ? Colors.green.shade100
+                                    : Colors.red.shade100,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: isSub ? Colors.green : Colors.red,
+                                ),
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  FittedBox(
+                                    child: Text(
+                                      name,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    padId,
+                                    style: const TextStyle(fontSize: 10),
+                                  ),
+                                  Icon(
+                                    isSub ? Icons.check_circle : Icons.cancel,
+                                    color: isSub ? Colors.green : Colors.red,
+                                    size: 18,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _resetAllStatus,
