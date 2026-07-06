@@ -384,6 +384,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
                           String padId = sortedKeys[index];
                           var data = pads[padId];
                           bool isSub = data['is_submitted'] ?? false;
+                          bool btnDetected = data['button_detected'] ?? false;
                           String name = data['name'] ?? 'Unknown';
 
                           return GestureDetector(
@@ -418,6 +419,33 @@ class _AdminDashboardState extends State<AdminDashboard> {
                                     isSub ? Icons.check_circle : Icons.cancel,
                                     color: isSub ? Colors.green : Colors.red,
                                     size: 18,
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Container(
+                                        width: 8,
+                                        height: 8,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: btnDetected
+                                              ? Colors.lightGreen
+                                              : Colors.grey.shade400,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        btnDetected ? "패드 제출 O" : "패드 제출 X",
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.bold,
+                                          color: btnDetected
+                                              ? Colors.green.shade700
+                                              : Colors.grey.shade600,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ],
                               ),
