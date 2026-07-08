@@ -54,6 +54,33 @@ class _AdminDashboardState extends State<AdminDashboard> {
     }
   }
 
+  //1-1. 전체 분출 확인 팝업
+  void _showResetConfirmDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('전체 분출 확인'),
+        content: const Text('모든 학생의 상태를 초기화하시겠습니까?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('취소', style: TextStyle(color: Colors.grey)),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(context);
+              _resetAllStatus();
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red.shade400,
+            ),
+            child: const Text('확인', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+  }
+
   // 2. 학생 1명 개별 추가 팝업
   void _showAddIndividualDialog() {
     TextEditingController nameCtrl = TextEditingController();
@@ -196,28 +223,24 @@ class _AdminDashboardState extends State<AdminDashboard> {
     );
   }
 
-  // 4. 개별 수정 팝업
-  void _showEditNameDialog(String padId, String currentName) {
-    TextEditingController controller = TextEditingController(text: currentName);
+  // 4. 개별 상태 수정 팝업
+  void _showUnpaidConfirmDialog(String padId, String studentName) {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('$padId 이름 수정'),
-        content: TextField(
-          controller: controller,
-          decoration: const InputDecoration(labelText: '학생 이름'),
-        ),
+        title: Text('$studentName 학생 상태 변경'),
+        content: const Text('미납 상태로 변경하시겠습니까?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('취소'),
+            child: const Text('취소', style: TextStyle(color: Colors.grey)),
           ),
           ElevatedButton(
             onPressed: () {
-              _dbRef.child(padId).update({'name': controller.text.trim()});
+              _dbRef.child(padId).update({'is_submitted': false});
               Navigator.pop(context);
             },
-            child: const Text('수정'),
+            child: const Text('확인'),
           ),
         ],
       ),
@@ -340,7 +363,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
                 Map pads = snapshot.data!.snapshot.value as Map;
                 List sortedKeys = pads.keys.toList()..sort();
                 int submittedCount = pads.values
-                    .where((v) => v['is_submitted'] == true)
+                    .where((v) => (v['button_detected'] ?? false) == true)
                     .length;
 
                 return Column(
@@ -388,7 +411,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
                           String name = data['name'] ?? 'Unknown';
 
                           return GestureDetector(
-                            onTap: () => _showEditNameDialog(padId, name),
+                            onTap: () => _showUnpaidConfirmDialog(padId, name),
                             onLongPress: () => _showDeleteDialog(padId),
                             child: Container(
                               decoration: BoxDecoration(
@@ -462,7 +485,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: _resetAllStatus,
+        onPressed: _showResetConfirmDialog,
         label: const Text('전체 리셋'),
         icon: const Icon(Icons.refresh),
         backgroundColor: Colors.redAccent,
