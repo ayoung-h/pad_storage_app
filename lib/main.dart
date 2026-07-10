@@ -224,7 +224,14 @@ class _AdminDashboardState extends State<AdminDashboard> {
   }
 
   // 4. 개별 상태 수정 팝업
-  void _showUnpaidConfirmDialog(String padId, String studentName) {
+  void _showUnpaidConfirmDialog(
+    String padId,
+    String studentName,
+    bool isSubmitted,
+  ) {
+    if (!isSubmitted) {
+      return;
+    }
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -411,7 +418,8 @@ class _AdminDashboardState extends State<AdminDashboard> {
                           String name = data['name'] ?? 'Unknown';
 
                           return GestureDetector(
-                            onTap: () => _showUnpaidConfirmDialog(padId, name),
+                            onTap: () =>
+                                _showUnpaidConfirmDialog(padId, name, isSub),
                             onLongPress: () => _showDeleteDialog(padId),
                             child: Container(
                               decoration: BoxDecoration(
